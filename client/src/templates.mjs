@@ -1,28 +1,28 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { identity, payment, maskUan, money, monthLabel, sums, templates, validate } from './payslip.mjs';
+import { classicDetails, displayDate, identity, payment, maskUan, money, monthLabel, sums, templates, validateForExport } from './payslip.mjs';
 
 const W = 595.28, H = 841.89, L = 38, R = W - L, WIDTH = R - L;
 const ink = '#17273d', soft = '#52657b', rule = '#d9e3ef', white = '#ffffff';
-const disclaimer = 'SAMPLE - NOT AN OFFICIAL PAYSLIP';
+const sampleLabel = 'SAMPLE - NOT AN OFFICIAL PAYSLIP';
 const color = hex => rgb(...hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255));
 const asString = value => String(value ?? '').trim().replace(/\s+/g, ' ');
 const amt = n => `INR ${money(n)}`;
-const date = value => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? value.split('-').reverse().join('/') : value;
 
-export async function createPayslipPdf(data, templateId, fullUan = false) {
-  const error = validate(data);
+export async function createPayslipPdf(data, templateId, fullUan = false, options = {}) {
+  const error = validateForExport(data, options);
   if (error) throw new Error(error);
+  const isSample = options.mode !== 'payroll';
   const template = templates.find(item => item.id === templateId) ?? templates[0];
   const accent = template.color, tint = { classic: '#edf2f8', modern: '#edf3ff', ledger: '#eaf4f0' }[template.id];
   const doc = await PDFDocument.create();
-  doc.setTitle(`Sample Payslip | ${template.name}`);
+  doc.setTitle(`${isSample ? 'Sample Payslip' : 'Payslip'} | ${template.name}`);
   const page = doc.addPage([W, H]);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const strong = await doc.embedFont(StandardFonts.HelveticaBold);
   const summary = sums(data);
   const person = [
     ['Employee name', data.employeeName],
-    ...identity.map(([key, label]) => [label, key === 'joinDate' ? date(data[key]) : data[key]]),
+    ...identity.map(([key, label]) => [label, key === 'joinDate' ? displayDate(data[key]) : data[key]]),
   ];
   const bank = payment.map(([key, label]) => [label, key === 'uan' ? maskUan(data[key], fullUan) :
     key === 'accountLastFour' && data[key] ? `XXXX ${data[key]}` : data[key]]);
@@ -72,30 +72,55 @@ export async function createPayslipPdf(data, templateId, fullUan = false) {
   const org = data.employer || 'Payroll demonstration';
   const period = monthLabel(data.payPeriod);
   if (template.id === 'classic') {
-    txt(org, L, 43, { size: 21, bold: true, align: 'center' });
-    txt(`PAYSLIP FOR ${period.toUpperCase()}`, L, 77, { size: 12, bold: true, align: 'center', c: accent });
-    line(L, 102, WIDTH, accent);
-    txt(disclaimer, L, 112, { size: 8, bold: true, align: 'center', c: soft });
+    const left = 29, width = W - 2 * left, right = left + width;
+    const rowHeight = 16, top = 145;
     const half = WIDTH / 2;
-    heading('EMPLOYEE DETAILS', L, 140, half - 1);
-    heading('PAYMENT & STATUTORY DETAILS', L + half, 140, half);
-    const colRows = (arr, x) => arr.forEach(([label, value], i) => {
-      const y = 166 + i * 22;
-      line(x, y + 21, half - 1);
-      txt(label, x + 8, y + 5, { size: 9, c: soft, width: 108 });
-      txt(value, x + 120, y + 5, { size: 9, bold: true, width: half - 128 });
+    const middle = W / 2;
+    const monochrome = '#161616';
+    const detailsBottom = top + 123;
+    const headBottom = detailsBottom + 24;
+    const totalTop = headBottom + rowHeight * summary.earn.length;
+    const netTop = totalTop + 23;
+    const netBottom = netTop + 26;
+    line(left, 32, width, monochrome);
+    txt(org, left + 10, 65, { size: 16, bold: true, align: 'center', width: width - 20, c: monochrome });
+    line(left, 106, width, monochrome);
+    txt(`Payslip for the month of ${period}`, left, 119, { size: 10, bold: true, align: 'center', width, c: monochrome });
+    if (isSample) txt(sampleLabel, left, 132, { size: 7, bold: true, align: 'center', width, c: soft });
+    rect(left, top, width, netBottom - top, undefined, monochrome);
+    const pairWidth = half + (L - left);
+    classicDetails(data, fullUan).forEach((side, col) => {
+      const x = col ? middle : left;
+      const valueOffset = col ? 145 : 112;
+      side.forEach(([label, value], index) => {
+        const row = top + 7 + index * rowHeight;
+        txt(`${label} :`, x + 6, row, { size: 9, width: valueOffset - 12, c: monochrome });
+        txt(value, x + valueOffset, row, { size: 9, width: pairWidth - valueOffset - 7, c: monochrome });
+      });
     });
-    colRows(person, L);
-    colRows(bank, L + half);
-    rect(L + half - 0.7, 140, 0.7, 225, rule);
-    amountTable('EARNINGS (INR)', summary.earn, 'Gross earnings', summary.gross, L, 390, half - 5);
-    amountTable('DEDUCTIONS (INR)', summary.deduct, 'Total deductions', summary.withheld, L + half + 5, 390, half - 5);
-    rect(L, 565, WIDTH, 44, tint, rule);
-    txt('NET PAY', L + 12, 579, { size: 13, bold: true, c: accent, width: 140 });
-    txt(amt(summary.net), R - 235, 577, { size: 17, bold: true, align: 'right', width: 220, c: accent });
+    [detailsBottom, headBottom, totalTop, netTop].forEach(y => line(left, y, width, monochrome));
+    const amountOffset = 172;
+    rect(middle, detailsBottom, .65, netTop - detailsBottom, monochrome);
+    for (const [index, rows, category, amountLabel, totalLabel, total] of [
+      [0, summary.earn, 'Description', 'Earnings (INR)', 'Gross earnings', summary.gross],
+      [1, summary.deduct, 'Description', 'Deductions (INR)', 'Total deductions', summary.withheld],
+    ]) {
+      const x = index ? middle : left;
+      rect(x + amountOffset, detailsBottom, .65, netTop - detailsBottom, monochrome);
+      txt(category, x + 6, detailsBottom + 7, { size: 9, width: amountOffset - 12, bold: true, c: monochrome });
+      txt(amountLabel, x + amountOffset + 5, detailsBottom + 7, { size: 9, width: pairWidth - amountOffset - 11, bold: true, c: monochrome });
+      rows.forEach(([label, value], i) => {
+        const y = headBottom + i * rowHeight + 4;
+        txt(label, x + 6, y, { size: 9, width: amountOffset - 12, c: monochrome });
+        txt(money(value), x + amountOffset + 5, y, { size: 9, width: pairWidth - amountOffset - 11, align: 'right', c: monochrome });
+      });
+      txt(totalLabel, x + 6, totalTop + 7, { size: 9, width: amountOffset - 12, bold: true, c: monochrome });
+      txt(money(total), x + amountOffset + 5, totalTop + 7, { size: 9, width: pairWidth - amountOffset - 11, align: 'right', bold: true, c: monochrome });
+    }
+    txt(`Total net pay: ${amt(summary.net)}`, left + 6, netTop + 8, { size: 10, bold: true, width: right - left - 12, c: monochrome });
   } else if (template.id === 'modern') {
     rect(0, 0, W, 170, accent);
-    txt(disclaimer, L, 31, { size: 8, bold: true, c: '#d5e6ff' });
+    if (isSample) txt(sampleLabel, L, 31, { size: 8, bold: true, c: '#d5e6ff' });
     txt('Payslip', L, 57, { size: 34, bold: true, c: white, width: 220 });
     txt(org, L, 106, { size: 13, c: '#d5e6ff', width: 252 });
     txt(period, L, 127, { size: 10, bold: true, c: white, width: 250 });
@@ -117,7 +142,7 @@ export async function createPayslipPdf(data, templateId, fullUan = false) {
     txt('PAYROLL LEDGER', L + 15, 43, { size: 20, bold: true, c: accent, width: 300 });
     txt(org, L + 15, 73, { size: 11, width: 300 });
     txt(period, R - 141, 46, { size: 11, bold: true, align: 'right', width: 140 });
-    txt(disclaimer, L + 15, 93, { size: 8, bold: true, c: soft });
+    if (isSample) txt(sampleLabel, L + 15, 93, { size: 8, bold: true, c: soft });
     const details = [...person, ...bank];
     const half = WIDTH / 2;
     details.forEach(([label, value], i) => {
@@ -151,7 +176,8 @@ export async function createPayslipPdf(data, templateId, fullUan = false) {
     });
   }
   line(L, H - 60, WIDTH);
-  txt('Illustrative document. Not employer-issued or valid as proof of income.', L, H - 49, {
+  txt(isSample ? 'Illustrative document. Not employer-issued or valid as proof of income.' :
+    'Generated from payroll details supplied by the issuer.', L, H - 49, {
     size: 8, c: soft, width: WIDTH - 32,
   });
   txt('1 / 1', R - 32, H - 49, { size: 8, c: soft, width: 32, align: 'right' });
