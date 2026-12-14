@@ -1,223 +1,47 @@
+import { createElement as h } from 'react';
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 
+const styles = StyleSheet.create({
+  page: { padding: 36, fontFamily: 'Helvetica', fontSize: 10, color: '#1e293b' },
+  title: { fontSize: 24, fontFamily: 'Helvetica-Bold', marginBottom: 18 },
+  section: { marginTop: 18 },
+  heading: {
+    backgroundColor: '#f1f5f9', padding: 8, fontSize: 11, fontFamily: 'Helvetica-Bold',
+  },
+  row: {
+    flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 7,
+    paddingHorizontal: 8, borderBottomWidth: 0.5, borderBottomColor: '#e2e8f0',
+  },
+  label: { width: '46%', color: '#475569' },
+  value: { width: '54%' },
+  total: { marginTop: 18, fontSize: 14, fontFamily: 'Helvetica-Bold', textAlign: 'right' },
+});
 
-const PDFTemplate = ({
-  employeeName,
-  employeeId,
-  designation,
-  department,
-  payslipNumber,
-  payPeriod,
-  basicSalary,
-  hra,
-  otherAllowances,
-  deductions,
-  netSalary,
-}) => {
-  return (
-    <div
-      style={{
-        fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
-        color: "#333",
-        margin: 0,
-        padding: 20,
-        background: "#f3f4f6",
-      }}
-    >
-      <div
-        className="payslip"
-        style={{
-          maxWidth: "800px",
-          margin: "auto",
-          background: "#fff",
-          padding: 20,
-          border: "1px solid #ddd",
-          borderRadius: 8,
-        }}
-      >
-        <div
-          className="header"
-          style={{
-            textAlign: "center",
-            borderBottom: "2px solid #eee",
-            paddingBottom: 10,
-            marginBottom: 20,
-          }}
-        >
-          <h1
-            style={{
-              margin: 0,
-              fontSize: "1.5rem",
-              color: "#222",
-            }}
-          >
-            Salary Payslip
-          </h1>
-        </div>
+const row = (label, value) => h(View, { key: label, style: styles.row },
+  h(Text, { style: styles.label }, label),
+  h(Text, { style: styles.value }, value || 'Not provided'));
 
-        <table
-          className="meta-table"
-          style={{ width: "100%", borderCollapse: "collapse", marginBottom: 20 }}
-        >
-          <tbody>
-            <tr>
-              <td>
-                <strong>Payslip No:</strong> {payslipNumber}
-              </td>
-              <td>
-                <strong>Pay Period:</strong> {payPeriod}
-              </td>
-            </tr>
-            <tr>
-              <td>
-                <strong>Name:</strong> {employeeName}
-              </td>
-              <td>
-                <strong>Employee ID:</strong> {employeeId}
-              </td>
-            </tr>
-            <tr>
-              <td>
-                <strong>Department:</strong> {department}
-              </td>
-              <td>
-                <strong>Designation:</strong> {designation}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+const section = (title, rows) => h(View, { style: styles.section },
+  h(Text, { style: styles.heading }, title),
+  ...rows.map(([label, value]) => row(label, value)));
 
-        <div
-          className="section-title"
-          style={{
-            background: "#f1f5f9",
-            padding: 8,
-            fontWeight: "bold",
-            color: "#444",
-            border: "1px solid #e5e7eb",
-          }}
-        >
-          Earnings
-        </div>
-        <table
-          className="section-table"
-          style={{
-            width: "100%",
-            borderCollapse: "collapse",
-            marginBottom: 20,
-          }}
-        >
-          <thead>
-            <tr>
-              <th
-                style={{
-                  border: "1px solid #e5e7eb",
-                  padding: 8,
-                  background: "#f9fafb",
-                  color: "#555",
-                  textAlign: "left",
-                }}
-              >
-                Description
-              </th>
-              <th
-                style={{
-                  border: "1px solid #e5e7eb",
-                  padding: 8,
-                  background: "#f9fafb",
-                  color: "#555",
-                  textAlign: "left",
-                }}
-              >
-                Amount (₹)
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>Basic Salary</td>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>{basicSalary}</td>
-            </tr>
-            <tr>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>HRA</td>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>{hra}</td>
-            </tr>
-            <tr>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>Other Allowances</td>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>{otherAllowances}</td>
-            </tr>
-          </tbody>
-        </table>
+const money = (value) => value === '' ? 'Not provided' : `INR ${Number(value).toLocaleString('en-IN', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+})}`;
 
-        <div
-          className="section-title"
-          style={{
-            background: "#f1f5f9",
-            padding: 8,
-            fontWeight: "bold",
-            color: "#444",
-            border: "1px solid #e5e7eb",
-          }}
-        >
-          Deductions
-        </div>
-        <table
-          className="section-table"
-          style={{
-            width: "100%",
-            borderCollapse: "collapse",
-            marginBottom: 20,
-          }}
-        >
-          <thead>
-            <tr>
-              <th
-                style={{
-                  border: "1px solid #e5e7eb",
-                  padding: 8,
-                  background: "#f9fafb",
-                  color: "#555",
-                  textAlign: "left",
-                }}
-              >
-                Description
-              </th>
-              <th
-                style={{
-                  border: "1px solid #e5e7eb",
-                  padding: 8,
-                  background: "#f9fafb",
-                  color: "#555",
-                  textAlign: "left",
-                }}
-              >
-                Amount (₹)
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>Total Deductions</td>
-              <td style={{ border: "1px solid #e5e7eb", padding: 8 }}>{deductions}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div
-          className="net-salary"
-          style={{
-            textAlign: "right",
-            fontSize: "1.3rem",
-            fontWeight: "bold",
-            color: "#059669",
-            paddingTop: 10,
-            borderTop: "2px solid #eee",
-          }}
-        >
-          Net Salary: ₹{netSalary}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export default PDFTemplate;
+export default function PayslipPDF({ data }) {
+  return h(Document, { title: 'Salary Payslip' },
+    h(Page, { size: 'A4', style: styles.page },
+      h(Text, { style: styles.title }, 'Salary Payslip'),
+      section('Employee and pay period', [
+        ['Payslip number', data.payslipNumber], ['Pay period', data.payPeriod],
+        ['Name', data.employeeName], ['Employee ID', data.employeeId],
+        ['Department', data.department], ['Designation', data.designation],
+      ]),
+      section('Earnings', [
+        ['Basic salary', money(data.basicSalary)], ['HRA', money(data.hra)],
+        ['Other allowances', money(data.otherAllowances)],
+      ]),
+      section('Deductions', [['Total deductions', money(data.deductions)]]),
+      h(Text, { style: styles.total }, `Net salary: ${money(data.netSalary)}`)));
+}
