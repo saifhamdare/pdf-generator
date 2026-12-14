@@ -1,5 +1,5 @@
 export const templates = [
-  { id: 'classic', name: 'Payroll Classic', detail: 'Traditional two-column payroll sheet', color: '#234971' },
+  { id: 'classic', name: 'Payroll Classic', detail: 'Bordered, black-and-white payroll sheet', color: '#292929' },
   { id: 'modern', name: 'Modern Summary', detail: 'Net pay up front with a blue header', color: '#1645a3' },
   { id: 'ledger', name: 'Compact Ledger', detail: 'Minimal, print-friendly itemized layout', color: '#126357' },
 ];
@@ -59,6 +59,40 @@ export function monthLabel(value) {
 export function maskUan(value, full = false) {
   const digits = String(value ?? '');
   return digits ? (full ? digits : `XXXXXXXX${digits.slice(-4)}`) : '';
+}
+
+export function displayDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? value.split('-').reverse().join('/') : value;
+}
+
+export function classicDetails(data, fullUan) {
+  return [
+    [
+      ['Employee ID', data.employeeId], ['Employee name', data.employeeName],
+      ['Date of joining', displayDate(data.joinDate)], ['Designation', data.designation],
+      ['Department', data.department], ['Paid days', data.paidDays],
+      ['Loss of pay days', data.lossDays],
+    ],
+    [
+      ['UAN', maskUan(data.uan, fullUan)], ['Payslip number', data.payslipNumber],
+      ['IFSC code', data.ifsc], ['Bank name', data.bankName],
+      ['Bank account ending', data.accountLastFour && `XXXX ${data.accountLastFour}`],
+      ['Work location', data.location],
+    ],
+  ];
+}
+
+export function validateForExport(data, { mode = 'sample', authorized = false } = {}) {
+  const error = validate(data);
+  if (error) return error;
+  if (mode === 'sample') return '';
+  if (mode !== 'payroll' || !authorized) return 'Confirm you are authorized to prepare this organisation’s payslip.';
+  if (!data.employer?.trim()) return 'Enter the organisation name.';
+  if ([['employer', sample.employer], ['employeeId', sample.employeeId], ['payslipNumber', sample.payslipNumber]]
+    .some(([key, value]) => data[key]?.trim().toLowerCase() === value.toLowerCase())) {
+    return 'Replace the example payroll details before creating a company payslip.';
+  }
+  return '';
 }
 
 export function validate(data) {

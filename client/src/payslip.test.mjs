@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
-import { maskUan, money, sample, sums, templates, validate } from './payslip.mjs';
+import { classicDetails, maskUan, money, sample, sums, templates, validate, validateForExport } from './payslip.mjs';
 import { createPayslipPdf } from './templates.mjs';
 
 test('adds earnings and deductions in paise, without rounding each line', () => {
@@ -30,3 +30,22 @@ for (const template of templates) {
     assert.equal(doc.getPageCount(), 1);
   });
 }
+
+test('company exports require payroll authorization and do not accept the prefilled sample', async () => {
+  const data = { ...sample, employer: 'Example Parts Ltd', employeeId: 'E-55', payslipNumber: 'PS-12' };
+  assert.match(validateForExport(data, { mode: 'payroll' }), /authorized/);
+  await assert.rejects(createPayslipPdf(sample, 'classic', false, {mode: 'payroll', authorized: true }), /example payroll/);
+  await assert.rejects(createPayslipPdf({ ...data, employer: '' }, 'classic', false, {mode: 'payroll', authorized: true }), /organisation name/);
+  for (const template of templates) {
+    const pdf = await PDFDocument.load(await createPayslipPdf(data, template.id, false, {mode: 'payroll', authorized: true }));
+    assert.equal(pdf.getTitle(), `Payslip | ${template.name}`);
+    assert.equal(pdf.getPageCount(), 1);
+  }
+});
+
+test('Classic groups employee fields opposite payment fields and masks identifiers by default', () => {
+  const [person, payment] = classicDetails(sample, false);
+  assert.deepEqual(person.slice(0, 3).map(([label]) => label), ['Employee ID', 'Employee name', 'Date of joining']);
+  assert.equal(Object.fromEntries(payment).UAN, 'XXXXXXXX1234');
+  assert.equal(Object.fromEntries(payment)['Bank account ending'], 'XXXX 0000');
+});
